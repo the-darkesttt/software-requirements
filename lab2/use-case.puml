@@ -1,0 +1,17 @@
+@startuml
+!pragma layout smetana
+left to right direction
+skinparam defaultFontName Arial
+
+actor "Працівник" as Employee
+actor "Менеджер" as Manager
+
+rectangle "Вебзастосунок" {
+  usecase "Обмін змінами" as Swap
+}
+
+Employee <|-- Manager
+Employee -- Swap
+Manager -- Swap
+
+@enduml
