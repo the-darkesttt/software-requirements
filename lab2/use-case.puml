@@ -1,0 +1,31 @@
+@startuml
+!pragma layout smetana
+skinparam defaultFontName Arial
+skinparam nodesep 35
+skinparam ranksep 65
+
+actor "Працівник" as Employee
+actor "Менеджер" as Manager
+
+rectangle "Система графіків змін" {
+  usecase "Подати заявку на обмін" as UC1
+  usecase "Прийняти рішення щодо заявки" as UC2
+  usecase "Відкликати заявку" as UC3
+  usecase "Переглянути заявку та історію рішень" as UC4
+  usecase "Переглянути графік магазину" as UC5
+  usecase "Створити міжмагазинну заявку" as UC6
+  usecase "Погодити від імені магазину" as UC7
+}
+
+Manager -left-|> Employee
+Employee -- UC1
+Employee -- UC2
+Employee -- UC3
+Employee -- UC4
+Employee -- UC5
+Manager -- UC6
+Manager -- UC7
+UC6 ..> UC1 : <<extend>>
+UC7 ..> UC2 : <<extend>>
+UC2 ..> UC4 : <<include>>
+@enduml

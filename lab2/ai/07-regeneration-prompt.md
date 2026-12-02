@@ -1,0 +1,1 @@
+За оновленим lab2/spec.md перегенеруй lab2/use-case.puml (+ use-case.svg), lab2/requirements.md і lab2/traceability.md. swap.feature не змінюй. Нічого не додавай понад spec.md. Комітів не роби.
