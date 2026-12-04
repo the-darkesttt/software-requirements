@@ -1,0 +1,161 @@
+@startuml
+skinparam defaultFontName Arial
+hide footbox
+title С1 — Двоє працівників одного магазину
+
+actor "Ініціатор (працівник)" as I
+actor "Другий учасник" as E
+actor "Уповноважений менеджер" as M
+participant "ShiftManager UI" as UI
+participant SwapRequestService as Swap
+participant ShiftAssignmentService as Assign
+database "ShiftManager DB" as DB
+note over I, Swap
+Актори автентифіковані. Вибрано два призначення.
+Обидві зміни в одному магазині.
+end note
+I -> UI : submitSwapRequest(два призначення)
+activate UI
+UI -> Swap : createSwapRequest(два призначення)
+activate Swap
+activate Assign
+activate DB
+note over Swap
+Особа з контексту автентифікації.
+Учасники й магазини — з SHIFT_ASSIGNMENT і SHIFT.
+end note
+Swap -> Assign : validateSwap(призначення)
+Assign -> DB : readSwapValidationData()
+DB --> Assign : SHIFT_ASSIGNMENT, SHIFT, UNAVAILABILITY\nROLE, has_role, required_for, works_at
+note over Assign, DB
+Два різні SHIFT_ASSIGNMENT різних EMPLOYEE,
+обидва active, обидві зміни ще не почалися.
+Для отримуваної зміни: потрібна ROLE, немає UNAVAILABILITY,
+є works_at для її STORE.
+Перетин і суміжність: усі active SHIFT_ASSIGNMENT обох
+учасників у всіх магазинах, крім двох замінюваних.
+end note
+Assign --> Swap : усі знайдені причини
+alt немає конфліктів
+Swap -> DB : insertSwapRequest(призначення, автор)
+DB --> Swap : SWAP_REQUEST створено
+Swap -> DB : appendSwapStatusHistory(pending_employee)
+DB --> Swap : SWAP_STATUS_HISTORY записано
+Swap -> DB : insertSwapApproval(employee, approved)
+DB --> Swap : SWAP_APPROVAL записано
+else є конфлікти
+note over Swap
+Заявку не створено. Сценарій завершується після відповіді.
+end note
+end
+deactivate DB
+deactivate Assign
+Swap --> UI : pending_employee або всі причини відмови
+UI --> I : pending_employee або всі причини відмови
+deactivate Swap
+deactivate UI
+E -> UI : viewSwapRequest(заявка)
+UI -> Swap : getSwapRequestWithHistory(заявка)
+Swap -> DB : readSwapRequestWithHistory(заявка)
+DB --> Swap : SWAP_REQUEST, SWAP_APPROVAL,\nSWAP_STATUS_HISTORY
+note over Swap
+Доступ за FR-13: учасник, автор або
+менеджер одного з магазинів цих двох змін.
+Актуальний статус — останній запис SWAP_STATUS_HISTORY.
+end note
+Swap --> UI : заявка й історія або відмова в доступі
+UI --> E : заявка й історія або відмова в доступі
+E -> UI : submitDecision(заявка, approved)
+UI -> Swap : submitDecision(заявка, approved)
+Swap -> DB : readSwapDecisionContext(заявка)
+DB --> Swap : SWAP_REQUEST, SWAP_APPROVAL,\nостанній SWAP_STATUS_HISTORY
+note over Swap
+Особа з контексту автентифікації.
+Статус pending_employee, особа є учасником
+і ще не подавала рішення.
+end note
+Swap -> DB : insertSwapApproval(employee, approved)
+DB --> Swap : SWAP_APPROVAL записано
+Swap -> DB : appendSwapStatusHistory(pending_manager)
+DB --> Swap : SWAP_STATUS_HISTORY записано
+Swap --> UI : pending_manager
+UI --> E : pending_manager
+activate M
+activate UI
+activate Swap
+activate Assign
+activate DB
+M -> UI : viewSwapRequest(заявка)
+UI -> Swap : getSwapRequestWithHistory(заявка)
+Swap -> DB : readSwapRequestWithHistory(заявка)
+DB --> Swap : SWAP_REQUEST, SWAP_APPROVAL,\nSWAP_STATUS_HISTORY
+note over Swap
+Доступ за FR-13: учасник, автор або
+менеджер одного з магазинів цих двох змін.
+Актуальний статус — останній запис SWAP_STATUS_HISTORY.
+end note
+Swap --> UI : заявка й історія або відмова в доступі
+UI --> M : заявка й історія або відмова в доступі
+M -> UI : submitDecision(заявка, approved, магазин)
+UI -> Swap : submitDecision(заявка, approved, магазин)
+Swap -> DB : readSwapDecisionContext(заявка)
+DB --> Swap : SWAP_REQUEST, SWAP_APPROVAL,\nостанній SWAP_STATUS_HISTORY
+Swap -> Assign : checkStoreApprovalAuthority(особа, магазин)
+Assign -> DB : readStoreApprovalAuthority(особа, магазин)
+DB --> Assign : повноваження, works_at
+Assign --> Swap : уповноважений і прикріплений до магазину
+note over Swap
+Особа з контексту автентифікації.
+Статус pending_manager, особа не є учасником обміну,
+діє за свій магазин і ще не подавала рішення.
+end note
+Swap -> DB : beginTransaction()
+DB --> Swap : транзакція
+Swap -> Assign : validateSwap(призначення, transaction)
+Assign -> DB : readSwapValidationData()
+DB --> Assign : SHIFT_ASSIGNMENT, SHIFT, UNAVAILABILITY\nROLE, has_role, required_for, works_at
+note over Assign, DB
+Два різні SHIFT_ASSIGNMENT різних EMPLOYEE,
+обидва active, обидві зміни ще не почалися.
+Для отримуваної зміни: потрібна ROLE, немає UNAVAILABILITY,
+є works_at для її STORE.
+Перетин і суміжність: усі active SHIFT_ASSIGNMENT обох
+учасників у всіх магазинах, крім двох замінюваних.
+end note
+Assign --> Swap : усі знайдені причини
+Swap -> DB : insertSwapApproval(manager, approved, represented_in)
+DB --> Swap : SWAP_APPROVAL записано
+alt немає конфліктів
+Swap -> DB : appendSwapStatusHistory(approved)
+DB --> Swap : SWAP_STATUS_HISTORY записано
+Swap -> Assign : reassignShifts(призначення, transaction)
+Assign -> DB : replaceShiftAssignments(transaction)
+DB --> Assign : старі SHIFT_ASSIGNMENT — cancelled,\nнові SHIFT_ASSIGNMENT — active
+Assign --> Swap : призначення замінено
+Swap -> DB : findIncompatibleOpenSwapRequests()
+DB --> Swap : несумісні відкриті SWAP_REQUEST
+opt є несумісні відкриті заявки
+Swap -> DB : appendIncompatibleSwapStatusHistory(cancelled)
+DB --> Swap : SWAP_STATUS_HISTORY записано
+end
+else є конфлікти
+Swap -> DB : appendSwapStatusHistory(cancelled, change_reason)
+DB --> Swap : SWAP_STATUS_HISTORY записано
+note over Swap
+У change_reason збережено причини конфлікту.
+end note
+end
+Swap -> DB : commitTransaction(transaction)
+DB --> Swap : зміни збережено
+note over Swap, DB
+Якщо збереження не вдалося, SwapRequestService відкочує транзакцію.
+Актор бачить «Не вдалося зберегти, спробуйте ще раз».
+end note
+Swap --> UI : approved або cancelled з усіма причинами
+UI --> M : approved або cancelled з усіма причинами
+deactivate DB
+deactivate Assign
+deactivate Swap
+deactivate UI
+deactivate M
+@enduml
