@@ -1,0 +1,3 @@
+Перевір lab3/spec.md, який я написала, на відповідність lab3/ai/02-interview.md, lab1/model.mmd, lab1/spec.md, lab2/swap.feature, lab2/requirements.md і lab2/use-case.puml, а також умові завдання 3 (sequence-діаграма на кожен сценарій, alt/opt/loop, return, activation bars, реалістичні назви викликів).
+Запиши знайдені пропуски, суперечності й неточності пронумерованим списком у lab3/ai/04-spec-review.md.
+spec.md не змінюй, інших файлів не створюй, комітів не роби.
