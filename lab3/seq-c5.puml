@@ -1,5 +1,6 @@
 @startuml
 skinparam defaultFontName Arial
+skinparam maxMessageSize 46
 hide footbox
 title С5 — Конфлікт у графіку
 
@@ -9,104 +10,92 @@ participant "ShiftManager UI" as UI
 participant SwapRequestService as Swap
 participant ShiftAssignmentService as Assign
 database "ShiftManager DB" as DB
-note over I, M
-Актори автентифіковані.
-end note
-activate I
-activate M
-activate UI
-activate Swap
-activate Assign
-activate DB
 alt подання
-I -> UI : submitSwapRequest(два призначення)
-UI -> Swap : createSwapRequest(два призначення)
-note over Swap
-Особа з контексту автентифікації.
-Учасники й магазини — з SHIFT_ASSIGNMENT і SHIFT.
-end note
-Swap -> Assign : validateSwap(призначення)
+I -> UI : submitSwapRequest(offeredAssignmentId, requestedAssignmentId)
+activate UI
+UI -> Swap : createSwapRequest(offeredAssignmentId, requestedAssignmentId)
+activate Swap
+Swap -> Assign : validateSwap(offeredAssignmentId, requestedAssignmentId)
+activate Assign
 Assign -> DB : readSwapValidationData()
+activate DB
 DB --> Assign : SHIFT_ASSIGNMENT, SHIFT, UNAVAILABILITY\nROLE, has_role, required_for, works_at
-note over Assign, DB
-Два різні SHIFT_ASSIGNMENT різних EMPLOYEE,
-обидва active, обидві зміни ще не почалися.
-Для отримуваної зміни: потрібна ROLE, немає UNAVAILABILITY,
-є works_at для її STORE.
-Перетин і суміжність: усі active SHIFT_ASSIGNMENT обох
-учасників у всіх магазинах, крім двох замінюваних.
-end note
+deactivate DB
 Assign --> Swap : усі знайдені причини
+deactivate Assign
 alt є конфлікти
 note over Swap
 Заявку не створено.
 end note
-Swap --> UI : усі знайдені причини, по одному рядку:\nперетин змін, недоступність, відсутність потрібної ролі
-UI --> I : усі знайдені причини, по одному рядку:\nперетин змін, недоступність, відсутність потрібної ролі
 end
+Swap --> UI : усі знайдені причини, по одному рядку:\nперетин змін, недоступність, відсутність потрібної ролі
+deactivate Swap
+UI --> I : усі знайдені причини, по одному рядку:\nперетин змін, недоступність, відсутність потрібної ролі
+deactivate UI
 else останнє погодження
-M -> UI : viewSwapRequest(заявка)
-UI -> Swap : getSwapRequestWithHistory(заявка)
-Swap -> DB : readSwapRequestWithHistory(заявка)
+M -> UI : viewSwapRequest(swapRequestId)
+activate UI
+UI -> Swap : getSwapRequestWithHistory(swapRequestId)
+activate Swap
+Swap -> DB : readSwapRequestWithHistory(swapRequestId)
+activate DB
 DB --> Swap : SWAP_REQUEST, SWAP_APPROVAL,\nSWAP_STATUS_HISTORY
-note over Swap
-Доступ за FR-13: учасник, автор або
-менеджер одного з магазинів цих двох змін.
-Актуальний статус — останній запис SWAP_STATUS_HISTORY.
-end note
-Swap --> UI : заявка й історія або відмова в доступі
-UI --> M : заявка й історія або відмова в доступі
-M -> UI : submitDecision(заявка, approved, магазин)
-UI -> Swap : submitDecision(заявка, approved, магазин)
-Swap -> DB : readSwapDecisionContext(заявка)
+deactivate DB
+Swap --> UI : заявка й історія або відмова за FR-13
+deactivate Swap
+UI --> M : заявка й історія або відмова за FR-13
+deactivate UI
+
+M -> UI : submitDecision(swapRequestId, approved, storeId)
+activate UI
+UI -> Swap : submitDecision(swapRequestId, approved, storeId)
+activate Swap
+Swap -> DB : readSwapDecisionContext(swapRequestId)
+activate DB
 DB --> Swap : SWAP_REQUEST, SWAP_APPROVAL,\nостанній SWAP_STATUS_HISTORY
-Swap -> Assign : checkStoreApprovalAuthority(особа, магазин)
-Assign -> DB : readStoreApprovalAuthority(особа, магазин)
+deactivate DB
+Swap -> Assign : checkStoreApprovalAuthority(employeeId, storeId)
+activate Assign
+Assign -> DB : readStoreApprovalAuthority(employeeId, storeId)
+activate DB
 DB --> Assign : повноваження, works_at
+deactivate DB
 Assign --> Swap : уповноважений і прикріплений до магазину
-note over Swap
-Особа з контексту автентифікації.
-Статус pending_manager, особа не є учасником обміну,
-діє за свій магазин і ще не подавала рішення.
-end note
+deactivate Assign
 Swap -> DB : beginTransaction()
+activate DB
 DB --> Swap : транзакція
-note over Assign
-Після подання з’явилася UNAVAILABILITY
-учасника на день отримуваної зміни.
-end note
-Swap -> Assign : validateSwap(призначення, transaction)
+deactivate DB
+Swap -> Assign : validateSwap(offeredAssignmentId, requestedAssignmentId, transactionId)
+activate Assign
 Assign -> DB : readSwapValidationData()
+activate DB
 DB --> Assign : SHIFT_ASSIGNMENT, SHIFT, UNAVAILABILITY\nROLE, has_role, required_for, works_at
-note over Assign, DB
-Два різні SHIFT_ASSIGNMENT різних EMPLOYEE,
-обидва active, обидві зміни ще не почалися.
-Для отримуваної зміни: потрібна ROLE, немає UNAVAILABILITY,
-є works_at для її STORE.
-Перетин і суміжність: усі active SHIFT_ASSIGNMENT обох
-учасників у всіх магазинах, крім двох замінюваних.
-end note
-Assign --> Swap : усі знайдені причини
-Swap -> DB : insertSwapApproval(manager, approved, represented_in)
+deactivate DB
+Assign --> Swap : нова UNAVAILABILITY на день отримуваної зміни
+deactivate Assign
+Swap -> DB : insertSwapApproval(manager, approved, storeId)
+activate DB
 DB --> Swap : SWAP_APPROVAL записано
-Swap -> DB : appendSwapStatusHistory(cancelled, change_reason)
-DB --> Swap : SWAP_STATUS_HISTORY записано
-note over Swap
-change_reason: недоступність учасника на день отримуваної зміни.
-end note
-Swap -> DB : commitTransaction(transaction)
+deactivate DB
+Swap -> DB : appendSwapStatusHistory(cancelled, changeReason)
+activate DB
+DB --> Swap : SWAP_STATUS_HISTORY: cancelled з change_reason
+deactivate DB
+Swap -> DB : commitTransaction(transactionId)
+activate DB
 DB --> Swap : зміни збережено
+deactivate DB
 note over Swap, DB
-Якщо збереження не вдалося, SwapRequestService відкочує транзакцію.
-Актор бачить «Не вдалося зберегти, спробуйте ще раз».
+Помилка збереження: відкат транзакції.
+«Не вдалося зберегти, спробуйте ще раз».
 end note
 Swap --> UI : cancelled, причина недоступності
-UI --> M : «Обмін скасовано» — недоступність\nучасника на день отримуваної зміни
-end
-deactivate DB
-deactivate Assign
 deactivate Swap
+UI --> M : «Обмін скасовано» — недоступність\nучасника на день отримуваної зміни
 deactivate UI
-deactivate M
-deactivate I
+end
+legend left
+Правила перевірок і доступу: [[./spec.md lab3/spec.md]]
+endlegend
 @enduml
