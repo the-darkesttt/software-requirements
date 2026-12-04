@@ -1,5 +1,6 @@
 @startuml
 skinparam defaultFontName Arial
+skinparam maxMessageSize 46
 hide footbox
 title С4 — Відмова
 
@@ -9,78 +10,84 @@ participant "ShiftManager UI" as UI
 participant SwapRequestService as Swap
 participant ShiftAssignmentService as Assign
 database "ShiftManager DB" as DB
-note over E, M
-Актори автентифіковані.
-end note
-activate E
-activate M
+alt учасник, pending_employee
+E -> UI : viewSwapRequest(swapRequestId)
 activate UI
+UI -> Swap : getSwapRequestWithHistory(swapRequestId)
 activate Swap
-activate Assign
+Swap -> DB : readSwapRequestWithHistory(swapRequestId)
 activate DB
-alt учасник відхиляє заявку в pending_employee
-E -> UI : viewSwapRequest(заявка)
-UI -> Swap : getSwapRequestWithHistory(заявка)
-Swap -> DB : readSwapRequestWithHistory(заявка)
 DB --> Swap : SWAP_REQUEST, SWAP_APPROVAL,\nSWAP_STATUS_HISTORY
-note over Swap
-Доступ за FR-13: учасник, автор або
-менеджер одного з магазинів цих двох змін.
-Актуальний статус — останній запис SWAP_STATUS_HISTORY.
-end note
-Swap --> UI : заявка й історія або відмова в доступі
-UI --> E : заявка й історія або відмова в доступі
-E -> UI : submitDecision(заявка, rejected, причина)
-UI -> Swap : submitDecision(заявка, rejected, причина)
-Swap -> DB : readSwapDecisionContext(заявка)
-DB --> Swap : SWAP_REQUEST, SWAP_APPROVAL,\nостанній SWAP_STATUS_HISTORY
-note over Swap
-Особа з контексту автентифікації.
-Статус pending_employee, особа є учасником
-і ще не подавала рішення.
-end note
-Swap -> DB : insertSwapApproval(employee, rejected, rejection_reason)
-DB --> Swap : SWAP_APPROVAL записано
-Swap -> DB : appendSwapStatusHistory(rejected)
-DB --> Swap : SWAP_STATUS_HISTORY записано
-Swap --> UI : rejected
-UI --> E : rejected
-else уповноважений менеджер відхиляє заявку в pending_manager
-M -> UI : viewSwapRequest(заявка)
-UI -> Swap : getSwapRequestWithHistory(заявка)
-Swap -> DB : readSwapRequestWithHistory(заявка)
-DB --> Swap : SWAP_REQUEST, SWAP_APPROVAL,\nSWAP_STATUS_HISTORY
-note over Swap
-Доступ за FR-13: учасник, автор або
-менеджер одного з магазинів цих двох змін.
-Актуальний статус — останній запис SWAP_STATUS_HISTORY.
-end note
-Swap --> UI : заявка й історія або відмова в доступі
-UI --> M : заявка й історія або відмова в доступі
-M -> UI : submitDecision(заявка, rejected, причина, магазин)
-UI -> Swap : submitDecision(заявка, rejected, причина, магазин)
-Swap -> DB : readSwapDecisionContext(заявка)
-DB --> Swap : SWAP_REQUEST, SWAP_APPROVAL,\nостанній SWAP_STATUS_HISTORY
-Swap -> Assign : checkStoreApprovalAuthority(особа, магазин)
-Assign -> DB : readStoreApprovalAuthority(особа, магазин)
-DB --> Assign : повноваження, works_at
-Assign --> Swap : уповноважений і прикріплений до магазину
-note over Swap
-Особа з контексту автентифікації.
-Статус pending_manager, особа не є учасником обміну,
-діє за свій магазин і ще не подавала рішення.
-end note
-Swap -> DB : insertSwapApproval(manager, rejected, rejection_reason, represented_in)
-DB --> Swap : SWAP_APPROVAL записано
-Swap -> DB : appendSwapStatusHistory(rejected)
-DB --> Swap : SWAP_STATUS_HISTORY записано
-Swap --> UI : rejected
-UI --> M : rejected
-end
 deactivate DB
-deactivate Assign
+Swap --> UI : заявка й історія або відмова за FR-13
 deactivate Swap
+UI --> E : заявка й історія або відмова за FR-13
 deactivate UI
-deactivate M
-deactivate E
+
+E -> UI : submitDecision(swapRequestId, rejected, rejectionReason)
+activate UI
+UI -> Swap : submitDecision(swapRequestId, rejected, rejectionReason)
+activate Swap
+Swap -> DB : readSwapDecisionContext(swapRequestId)
+activate DB
+DB --> Swap : SWAP_REQUEST, SWAP_APPROVAL,\nостанній SWAP_STATUS_HISTORY
+deactivate DB
+Swap -> DB : insertSwapApproval(employee, rejected, rejectionReason)
+activate DB
+DB --> Swap : SWAP_APPROVAL з rejection_reason
+deactivate DB
+Swap -> DB : appendSwapStatusHistory(rejected)
+activate DB
+DB --> Swap : SWAP_STATUS_HISTORY записано
+deactivate DB
+Swap --> UI : rejected
+deactivate Swap
+UI --> E : rejected
+deactivate UI
+else уповноважений менеджер, pending_manager
+M -> UI : viewSwapRequest(swapRequestId)
+activate UI
+UI -> Swap : getSwapRequestWithHistory(swapRequestId)
+activate Swap
+Swap -> DB : readSwapRequestWithHistory(swapRequestId)
+activate DB
+DB --> Swap : SWAP_REQUEST, SWAP_APPROVAL,\nSWAP_STATUS_HISTORY
+deactivate DB
+Swap --> UI : заявка й історія або відмова за FR-13
+deactivate Swap
+UI --> M : заявка й історія або відмова за FR-13
+deactivate UI
+
+M -> UI : submitDecision(swapRequestId, rejected, rejectionReason, storeId)
+activate UI
+UI -> Swap : submitDecision(swapRequestId, rejected, rejectionReason, storeId)
+activate Swap
+Swap -> DB : readSwapDecisionContext(swapRequestId)
+activate DB
+DB --> Swap : SWAP_REQUEST, SWAP_APPROVAL,\nостанній SWAP_STATUS_HISTORY
+deactivate DB
+Swap -> Assign : checkStoreApprovalAuthority(employeeId, storeId)
+activate Assign
+Assign -> DB : readStoreApprovalAuthority(employeeId, storeId)
+activate DB
+DB --> Assign : повноваження, works_at
+deactivate DB
+Assign --> Swap : уповноважений і прикріплений до магазину
+deactivate Assign
+Swap -> DB : insertSwapApproval(manager, rejected, rejectionReason, storeId)
+activate DB
+DB --> Swap : SWAP_APPROVAL з rejection_reason
+deactivate DB
+Swap -> DB : appendSwapStatusHistory(rejected)
+activate DB
+DB --> Swap : SWAP_STATUS_HISTORY записано
+deactivate DB
+Swap --> UI : rejected
+deactivate Swap
+UI --> M : rejected
+deactivate UI
+end
+legend left
+Правила перевірок і доступу: [[./spec.md lab3/spec.md]]
+endlegend
 @enduml
