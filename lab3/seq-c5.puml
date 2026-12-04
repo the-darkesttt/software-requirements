@@ -1,6 +1,5 @@
 @startuml
 skinparam defaultFontName Arial
-skinparam maxMessageSize 46
 hide footbox
 title С5 — Конфлікт у графіку
 

@@ -1,6 +1,5 @@
 @startuml
 skinparam defaultFontName Arial
-skinparam maxMessageSize 46
 hide footbox
 title С1 — Двоє працівників одного магазину
 
