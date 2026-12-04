@@ -1,0 +1,100 @@
+@startuml
+skinparam defaultFontName Arial
+hide footbox
+title С5 — Конфлікт у графіку
+
+actor "Ініціатор (працівник)" as I
+actor "Уповноважений менеджер" as M
+participant "ShiftManager UI" as UI
+participant SwapRequestService as Swap
+participant ShiftAssignmentService as Assign
+database "ShiftManager DB" as DB
+alt подання
+I -> UI : submitSwapRequest(offeredAssignmentId, requestedAssignmentId)
+activate UI
+UI -> Swap : createSwapRequest(offeredAssignmentId, requestedAssignmentId)
+activate Swap
+Swap -> Assign : validateSwap(offeredAssignmentId, requestedAssignmentId)
+activate Assign
+Assign -> DB : readSwapValidationData()
+activate DB
+DB --> Assign : SHIFT_ASSIGNMENT, SHIFT, UNAVAILABILITY\nROLE, has_role, required_for, works_at
+deactivate DB
+Assign --> Swap : усі знайдені причини
+deactivate Assign
+alt є конфлікти
+note over Swap
+Заявку не створено.
+end note
+end
+Swap --> UI : усі знайдені причини, по одному рядку:\nперетин змін, недоступність, відсутність потрібної ролі
+deactivate Swap
+UI --> I : усі знайдені причини, по одному рядку:\nперетин змін, недоступність, відсутність потрібної ролі
+deactivate UI
+else останнє погодження
+M -> UI : viewSwapRequest(swapRequestId)
+activate UI
+UI -> Swap : getSwapRequestWithHistory(swapRequestId)
+activate Swap
+Swap -> DB : readSwapRequestWithHistory(swapRequestId)
+activate DB
+DB --> Swap : SWAP_REQUEST, SWAP_APPROVAL,\nSWAP_STATUS_HISTORY
+deactivate DB
+Swap --> UI : заявка й історія або відмова за FR-13
+deactivate Swap
+UI --> M : заявка й історія або відмова за FR-13
+deactivate UI
+
+M -> UI : submitDecision(swapRequestId, approved, storeId)
+activate UI
+UI -> Swap : submitDecision(swapRequestId, approved, storeId)
+activate Swap
+Swap -> DB : readSwapDecisionContext(swapRequestId)
+activate DB
+DB --> Swap : SWAP_REQUEST, SWAP_APPROVAL,\nостанній SWAP_STATUS_HISTORY
+deactivate DB
+Swap -> Assign : checkStoreApprovalAuthority(employeeId, storeId)
+activate Assign
+Assign -> DB : readStoreApprovalAuthority(employeeId, storeId)
+activate DB
+DB --> Assign : повноваження, works_at
+deactivate DB
+Assign --> Swap : уповноважений і прикріплений до магазину
+deactivate Assign
+Swap -> DB : beginTransaction()
+activate DB
+DB --> Swap : транзакція
+deactivate DB
+Swap -> Assign : validateSwap(offeredAssignmentId, requestedAssignmentId, transactionId)
+activate Assign
+Assign -> DB : readSwapValidationData()
+activate DB
+DB --> Assign : SHIFT_ASSIGNMENT, SHIFT, UNAVAILABILITY\nROLE, has_role, required_for, works_at
+deactivate DB
+Assign --> Swap : нова UNAVAILABILITY на день отримуваної зміни
+deactivate Assign
+Swap -> DB : insertSwapApproval(manager, approved, storeId)
+activate DB
+DB --> Swap : SWAP_APPROVAL записано
+deactivate DB
+Swap -> DB : appendSwapStatusHistory(cancelled, changeReason)
+activate DB
+DB --> Swap : SWAP_STATUS_HISTORY: cancelled з change_reason
+deactivate DB
+Swap -> DB : commitTransaction(transactionId)
+activate DB
+DB --> Swap : зміни збережено
+deactivate DB
+note over Swap, DB
+Помилка збереження: відкат транзакції.
+«Не вдалося зберегти, спробуйте ще раз».
+end note
+Swap --> UI : cancelled, причина недоступності
+deactivate Swap
+UI --> M : «Обмін скасовано» — недоступність\nучасника на день отримуваної зміни
+deactivate UI
+end
+legend left
+Правила перевірок і доступу: [[./spec.md lab3/spec.md]]
+endlegend
+@enduml

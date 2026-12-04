@@ -1,0 +1,147 @@
+@startuml
+skinparam defaultFontName Arial
+hide footbox
+title С2 — Менеджер і працівник одного магазину
+
+actor "Менеджер-учасник" as P
+actor "Уповноважений менеджер" as M
+participant "ShiftManager UI" as UI
+participant SwapRequestService as Swap
+participant ShiftAssignmentService as Assign
+database "ShiftManager DB" as DB
+note over P, Swap
+Заявка вже в pending_employee.
+Обидві зміни в одному магазині. Згода автора-працівника записана.
+end note
+P -> UI : viewSwapRequest(swapRequestId)
+activate UI
+UI -> Swap : getSwapRequestWithHistory(swapRequestId)
+activate Swap
+Swap -> DB : readSwapRequestWithHistory(swapRequestId)
+activate DB
+DB --> Swap : SWAP_REQUEST, SWAP_APPROVAL,\nSWAP_STATUS_HISTORY
+deactivate DB
+Swap --> UI : заявка й історія або відмова за FR-13
+deactivate Swap
+UI --> P : заявка й історія або відмова за FR-13
+deactivate UI
+
+P -> UI : submitDecision(swapRequestId, approved)
+activate UI
+UI -> Swap : submitDecision(swapRequestId, approved)
+activate Swap
+Swap -> DB : readSwapDecisionContext(swapRequestId)
+activate DB
+DB --> Swap : SWAP_REQUEST, SWAP_APPROVAL,\nостанній SWAP_STATUS_HISTORY
+deactivate DB
+Swap -> DB : insertSwapApproval(employee, approved)
+activate DB
+DB --> Swap : SWAP_APPROVAL записано
+deactivate DB
+Swap -> DB : appendSwapStatusHistory(pending_manager)
+activate DB
+DB --> Swap : SWAP_STATUS_HISTORY записано
+deactivate DB
+Swap --> UI : pending_manager
+deactivate Swap
+UI --> P : pending_manager
+deactivate UI
+loop 2 інші уповноважені менеджери магазину
+M -> UI : viewSwapRequest(swapRequestId)
+activate UI
+UI -> Swap : getSwapRequestWithHistory(swapRequestId)
+activate Swap
+Swap -> DB : readSwapRequestWithHistory(swapRequestId)
+activate DB
+DB --> Swap : SWAP_REQUEST, SWAP_APPROVAL,\nSWAP_STATUS_HISTORY
+deactivate DB
+Swap --> UI : заявка й історія або відмова за FR-13
+deactivate Swap
+UI --> M : заявка й історія або відмова за FR-13
+deactivate UI
+
+M -> UI : submitDecision(swapRequestId, approved, storeId)
+activate UI
+UI -> Swap : submitDecision(swapRequestId, approved, storeId)
+activate Swap
+Swap -> DB : readSwapDecisionContext(swapRequestId)
+activate DB
+DB --> Swap : SWAP_REQUEST, SWAP_APPROVAL,\nостанній SWAP_STATUS_HISTORY
+deactivate DB
+Swap -> Assign : checkStoreApprovalAuthority(employeeId, storeId)
+activate Assign
+Assign -> DB : readStoreApprovalAuthority(employeeId, storeId)
+activate DB
+DB --> Assign : повноваження, works_at
+deactivate DB
+Assign --> Swap : уповноважений і прикріплений до магазину
+deactivate Assign
+alt перше погодження
+Swap -> DB : insertSwapApproval(manager, approved, storeId)
+activate DB
+DB --> Swap : SWAP_APPROVAL записано
+deactivate DB
+else останнє погодження
+Swap -> DB : beginTransaction()
+activate DB
+DB --> Swap : транзакція
+deactivate DB
+Swap -> Assign : validateSwap(offeredAssignmentId, requestedAssignmentId, transactionId)
+activate Assign
+Assign -> DB : readSwapValidationData()
+activate DB
+DB --> Assign : SHIFT_ASSIGNMENT, SHIFT, UNAVAILABILITY\nROLE, has_role, required_for, works_at
+deactivate DB
+Assign --> Swap : усі знайдені причини
+deactivate Assign
+Swap -> DB : insertSwapApproval(manager, approved, storeId)
+activate DB
+DB --> Swap : SWAP_APPROVAL записано
+deactivate DB
+alt немає конфліктів
+Swap -> DB : appendSwapStatusHistory(approved)
+activate DB
+DB --> Swap : SWAP_STATUS_HISTORY записано
+deactivate DB
+Swap -> Assign : reassignShifts(offeredAssignmentId, requestedAssignmentId, transactionId)
+activate Assign
+Assign -> DB : replaceShiftAssignments(transactionId)
+activate DB
+DB --> Assign : старі SHIFT_ASSIGNMENT — cancelled,\nнові SHIFT_ASSIGNMENT — active
+deactivate DB
+Assign --> Swap : призначення замінено
+deactivate Assign
+Swap -> DB : findIncompatibleOpenSwapRequests()
+activate DB
+DB --> Swap : несумісні відкриті SWAP_REQUEST
+deactivate DB
+opt є несумісні відкриті заявки
+Swap -> DB : appendIncompatibleSwapStatusHistory(cancelled)
+activate DB
+DB --> Swap : SWAP_STATUS_HISTORY записано
+deactivate DB
+end
+else є конфлікти
+Swap -> DB : appendSwapStatusHistory(cancelled, changeReason)
+activate DB
+DB --> Swap : SWAP_STATUS_HISTORY: cancelled з change_reason
+deactivate DB
+end
+Swap -> DB : commitTransaction(transactionId)
+activate DB
+DB --> Swap : зміни збережено
+deactivate DB
+note over Swap, DB
+Помилка збереження: відкат транзакції.
+«Не вдалося зберегти, спробуйте ще раз».
+end note
+end
+Swap --> UI : pending_manager після першого рішення;\napproved або cancelled з усіма причинами після останнього
+deactivate Swap
+UI --> M : pending_manager після першого рішення;\napproved або cancelled з усіма причинами після останнього
+deactivate UI
+end
+legend left
+Правила перевірок і доступу: [[./spec.md lab3/spec.md]]
+endlegend
+@enduml

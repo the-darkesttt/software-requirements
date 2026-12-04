@@ -1,0 +1,92 @@
+@startuml
+skinparam defaultFontName Arial
+hide footbox
+title С4 — Відмова
+
+actor "Учасник обміну" as E
+actor "Уповноважений менеджер" as M
+participant "ShiftManager UI" as UI
+participant SwapRequestService as Swap
+participant ShiftAssignmentService as Assign
+database "ShiftManager DB" as DB
+alt учасник, pending_employee
+E -> UI : viewSwapRequest(swapRequestId)
+activate UI
+UI -> Swap : getSwapRequestWithHistory(swapRequestId)
+activate Swap
+Swap -> DB : readSwapRequestWithHistory(swapRequestId)
+activate DB
+DB --> Swap : SWAP_REQUEST, SWAP_APPROVAL,\nSWAP_STATUS_HISTORY
+deactivate DB
+Swap --> UI : заявка й історія або відмова за FR-13
+deactivate Swap
+UI --> E : заявка й історія або відмова за FR-13
+deactivate UI
+
+E -> UI : submitDecision(swapRequestId, rejected, rejectionReason)
+activate UI
+UI -> Swap : submitDecision(swapRequestId, rejected, rejectionReason)
+activate Swap
+Swap -> DB : readSwapDecisionContext(swapRequestId)
+activate DB
+DB --> Swap : SWAP_REQUEST, SWAP_APPROVAL,\nостанній SWAP_STATUS_HISTORY
+deactivate DB
+Swap -> DB : insertSwapApproval(employee, rejected, rejectionReason)
+activate DB
+DB --> Swap : SWAP_APPROVAL з rejection_reason
+deactivate DB
+Swap -> DB : appendSwapStatusHistory(rejected)
+activate DB
+DB --> Swap : SWAP_STATUS_HISTORY записано
+deactivate DB
+Swap --> UI : rejected
+deactivate Swap
+UI --> E : rejected
+deactivate UI
+else уповноважений менеджер, pending_manager
+M -> UI : viewSwapRequest(swapRequestId)
+activate UI
+UI -> Swap : getSwapRequestWithHistory(swapRequestId)
+activate Swap
+Swap -> DB : readSwapRequestWithHistory(swapRequestId)
+activate DB
+DB --> Swap : SWAP_REQUEST, SWAP_APPROVAL,\nSWAP_STATUS_HISTORY
+deactivate DB
+Swap --> UI : заявка й історія або відмова за FR-13
+deactivate Swap
+UI --> M : заявка й історія або відмова за FR-13
+deactivate UI
+
+M -> UI : submitDecision(swapRequestId, rejected, rejectionReason, storeId)
+activate UI
+UI -> Swap : submitDecision(swapRequestId, rejected, rejectionReason, storeId)
+activate Swap
+Swap -> DB : readSwapDecisionContext(swapRequestId)
+activate DB
+DB --> Swap : SWAP_REQUEST, SWAP_APPROVAL,\nостанній SWAP_STATUS_HISTORY
+deactivate DB
+Swap -> Assign : checkStoreApprovalAuthority(employeeId, storeId)
+activate Assign
+Assign -> DB : readStoreApprovalAuthority(employeeId, storeId)
+activate DB
+DB --> Assign : повноваження, works_at
+deactivate DB
+Assign --> Swap : уповноважений і прикріплений до магазину
+deactivate Assign
+Swap -> DB : insertSwapApproval(manager, rejected, rejectionReason, storeId)
+activate DB
+DB --> Swap : SWAP_APPROVAL з rejection_reason
+deactivate DB
+Swap -> DB : appendSwapStatusHistory(rejected)
+activate DB
+DB --> Swap : SWAP_STATUS_HISTORY записано
+deactivate DB
+Swap --> UI : rejected
+deactivate Swap
+UI --> M : rejected
+deactivate UI
+end
+legend left
+Правила перевірок і доступу: [[./spec.md lab3/spec.md]]
+endlegend
+@enduml
