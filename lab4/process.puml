@@ -1,0 +1,134 @@
+@startuml
+title ShiftManager — Обмін змінами
+skinparam defaultFontName Arial
+!pragma useVerticalIf on
+
+|Працівник|
+|Менеджер|
+|SwapRequestService|
+|ShiftAssignmentService|
+
+|Працівник|
+start
+if (Автор заявки — працівник?) then ([так])
+  :Подати заявку з вибраними призначеннями\n(автор-працівник);
+else ([ні])
+  |Менеджер|
+  :Подати заявку з вибраними призначеннями\n(автор-менеджер);
+endif
+|SwapRequestService|
+:Визначити тип обміну й перевірити право автора;
+if (Тип обміну підтримується і автор має право?) then ([так])
+  :Надіслати запит validateSwap; <<output>>
+else ([ні])
+  :Повернути автору відмову в поданні; <<output>>
+  note right
+    «такий тип обміну не підтримується»
+    або «немає права подати цю заявку»
+  end note
+  stop
+endif
+|ShiftAssignmentService|
+:Прийняти запит validateSwap; <<input>>
+:SHIFT_ASSIGNMENT; <<object>>
+:UNAVAILABILITY; <<object>>
+:Перевірити обмін;
+:Повернути всі знайдені причини; <<output>>
+|SwapRequestService|
+:Прийняти результат validateSwap; <<input>>
+if (Є конфлікти?) then ([так])
+  :Повернути автору всі причини без створення заявки; <<output>>
+  stop
+else ([ні])
+  :Створити SWAP_REQUEST і записати pending_employee\nу SWAP_STATUS_HISTORY;
+endif
+:SWAP_REQUEST; <<object>>
+:SWAP_STATUS_HISTORY; <<object>>
+if (Автор є учасником обміну?) then ([так])
+  :Записати згоду автора в SWAP_APPROVAL;
+  :SWAP_APPROVAL; <<object>>
+else ([ні])
+endif
+:Повернути автору pending_employee; <<output>>
+
+repeat
+  :Чекати наступного рішення або часової межі;
+  if (Настав start_time, а потрібних рішень бракує?) then ([так])
+    : ; <<timeEvent>>
+    note right: Настав start_time найранішої зміни
+    :Записати cancelled у SWAP_STATUS_HISTORY;
+    note right: change_reason — «Не отримано всіх рішень до початку зміни»
+    stop
+  else ([ні, дійсне рішення надійшло до start_time])
+  endif
+  if (На етапі pending_employee рішення подає працівник?) then ([так])
+    |Працівник|
+    :Переглянути заявку та історію рішень (учасник);
+    :Подати рішення (учасник);
+  elseif (На етапі pending_employee рішення подає менеджер-учасник?) then ([так])
+    |Менеджер|
+    :Переглянути заявку та історію рішень (менеджер-учасник);
+    :Подати рішення (менеджер-учасник);
+  else ([ні, очікується рішення на етапі pending_manager])
+    |Менеджер|
+    :Переглянути заявку та історію рішень\n(уповноважений менеджер);
+    :Подати рішення від імені магазину\n(уповноважений менеджер);
+  endif
+  |SwapRequestService|
+  :Прийняти рішення submitDecision; <<input>>
+  :Обробити дійсне рішення в порядку надходження;
+  if (Учасник або уповноважений менеджер відмовив?) then ([так])
+    :Записати відмову з rejection_reason у SWAP_APPROVAL\nі rejected у SWAP_STATUS_HISTORY;
+    :Повернути rejected автору рішення; <<output>>
+    stop
+  else ([ні, надійшла згода])
+  endif
+  if (На етапі pending_manager надійшла\nостання потрібна згода?) then ([так])
+    :Передати останню згоду на завершення обміну;
+  else ([ні])
+    :Записати згоду в SWAP_APPROVAL;
+    if (На етапі pending_employee отримано\nзгоди обох учасників?) then ([так])
+      :Записати pending_manager у SWAP_STATUS_HISTORY;
+    else ([ні])
+    endif
+    :Повернути поточний статус автору рішення; <<output>>
+  endif
+repeat while (Ще бракує потрібних погоджень?) is ([так]) not ([ні])
+
+:Надіслати запит validateSwap повторно; <<output>>
+|ShiftAssignmentService|
+:Прийняти повторний запит validateSwap; <<input>>
+:Повторити перевірки обміну,\nзвірити початок змін із часом останнього рішення;
+:Повернути всі знайдені причини; <<output>>
+|SwapRequestService|
+:Прийняти результат повторної validateSwap; <<input>>
+if (Є конфлікти?) then ([так])
+  :Зберегти однією транзакцією останнє рішення в SWAP_APPROVAL\nі cancelled із change_reason у SWAP_STATUS_HISTORY;
+  :Повернути менеджеру cancelled і причини; <<output>>
+  stop
+else ([ні])
+  :Розрахувати, хто яку зміну отримає;
+endif
+
+fork
+  |ShiftAssignmentService|
+  :Підготувати заміну SHIFT_ASSIGNMENT;
+fork again
+  |SwapRequestService|
+  :Знайти відкриті заявки, несумісні\nз розрахованим результатом обміну;
+end fork
+|SwapRequestService|
+:Зберегти обмін однією транзакцією;
+note right
+  Останнє рішення та approved в історії.
+  Старі SHIFT_ASSIGNMENT — cancelled, нові — active.
+  Несумісні заявки — cancelled із причиною.
+end note
+:Повернути менеджеру approved; <<output>>
+stop
+
+legend bottom
+  Якщо збереження не вдалося, відкотити транзакцію.
+  Відповідь — «Не вдалося зберегти, спробуйте ще раз».
+endlegend
+@enduml
