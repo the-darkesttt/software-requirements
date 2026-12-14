@@ -3,14 +3,13 @@ skinparam componentStyle uml2
 skinparam defaultFontName Arial
 skinparam shadowing false
 skinparam nodesep 90
-skinparam ranksep 94
+skinparam ranksep 102
 skinparam interfaceFontSize 12
 skinparam packageStyle rectangle
 skinparam component {
   BackgroundColor White
   BorderColor #355675
 }
-skinparam ArrowColor #385670
 skinparam package {
   BackgroundColor #EFF5FA
   BorderColor #8AA8BE
@@ -25,11 +24,13 @@ rectangle "ShiftManager" #FFFFFF {
 
   component Backend #F9FBFC {
     portin "HTTP in" as HTTP
-    portout "WebSocket out" as Events
-    portout "OIDC out" as Login
-    portout "SQL out" as Data
+    portout "                           WebSocket out" as Events
+    portout "                    OIDC out" as Login
+    portout "SQL out / sql staff                                  " as StaffOut
+    portout "SQL out / sql scheduling                                          " as ScheduleOut
+    portout "                                      SQL out / sql swaps" as SwapOut
     component "API Gateway" as Gateway
-    interface IAuth
+    interface "IAuth       " as IAuth
 
     package Swaps {
       component SwapController
@@ -38,6 +39,7 @@ rectangle "ShiftManager" #FFFFFF {
       component SwapExpiryJob
       SwapController ..> SwapRequestService
       SwapRequestService ..> SwapRepository
+      SwapExpiryJob -[hidden]right- SwapController
       SwapExpiryJob .down.> SwapRequestService
     }
     package Scheduling {
@@ -49,10 +51,10 @@ rectangle "ShiftManager" #FFFFFF {
       component ScheduleUpdates
       ScheduleController ..> ShiftAssignmentService
       ShiftAssignmentService ..> ScheduleRepository
-      ShiftAssignmentService -[hidden]down- ScheduleUpdates
+      ShiftAssignmentService -[hidden]left- ScheduleUpdates
     }
     package Staff {
-      interface IStaff
+      interface "         IStaff" as IStaff
       component AuthService
       component StaffService
       component StaffRepository
@@ -61,14 +63,14 @@ rectangle "ShiftManager" #FFFFFF {
       AuthService -[hidden]right- StaffService
     }
 
-    IAuth -[hidden]right- ScheduleController
+    IAuth -[hidden]right- IStaff
     ScheduleController -[hidden]right- SwapController
     HTTP -down- Gateway
     ScheduleUpdates -down- Events
     AuthService -down- Login
-    SwapRepository -down- Data
-    ScheduleRepository -down- Data
-    StaffRepository -down- Data
+    SwapRepository -down- SwapOut
+    ScheduleRepository -down- ScheduleOut
+    StaffRepository -down- StaffOut
     Gateway ..> SwapController
     Gateway ..> ScheduleController
     AuthService -up-() IAuth
@@ -76,22 +78,28 @@ rectangle "ShiftManager" #FFFFFF {
     ShiftAssignmentService -right-() IScheduling
     SwapRequestService -left-( IScheduling
     SwapExpiryJob --( IScheduling
-    StaffService -right-() IStaff
-    SwapRequestService -[#A24F24]-( IStaff
-    ShiftAssignmentService -left-( IStaff
-    ScheduleController -[#187366]-( IStaff
-    ScheduleUpdates -() IScheduleUpdates
+    StaffService -up-() IStaff
+    SwapRequestService -up-( IStaff
+    ShiftAssignmentService -up-( IStaff
+    ScheduleController -left-( IStaff
+    ScheduleUpdates -down-() IScheduleUpdates
     SwapRequestService --( IScheduleUpdates
   }
 
-  interface SQL
+  interface "SQL / schema Staff                       " as StaffSQL
+  interface "                                             SQL / schema Scheduling" as ScheduleSQL
+  interface "                                    SQL / schema Swaps" as SwapSQL
   database "ShiftManager DB" as DB
   UI --( REST
   HTTP -() REST
   UI --( WS
   Events -down-() WS
-  Data --( SQL
-  DB -() SQL
+  StaffOut --( StaffSQL
+  DB -up-() StaffSQL
+  ScheduleOut --( ScheduleSQL
+  DB -up-() ScheduleSQL
+  SwapOut --( SwapSQL
+  DB -up-() SwapSQL
 }
 
 interface OIDC
