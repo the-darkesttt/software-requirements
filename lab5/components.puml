@@ -1,0 +1,101 @@
+@startuml
+skinparam componentStyle uml2
+skinparam defaultFontName Arial
+skinparam shadowing false
+skinparam nodesep 90
+skinparam ranksep 94
+skinparam interfaceFontSize 12
+skinparam packageStyle rectangle
+skinparam component {
+  BackgroundColor White
+  BorderColor #355675
+}
+skinparam ArrowColor #385670
+skinparam package {
+  BackgroundColor #EFF5FA
+  BorderColor #8AA8BE
+}
+skinparam interfaceBackgroundColor #D6EEE8
+skinparam interfaceBorderColor #187366
+
+rectangle "ShiftManager" #FFFFFF {
+  component "Web UI" as UI
+  interface "REST API" as REST
+  interface "WS /schedule-events" as WS
+
+  component Backend #F9FBFC {
+    portin "HTTP in" as HTTP
+    portout "WebSocket out" as Events
+    portout "OIDC out" as Login
+    portout "SQL out" as Data
+    component "API Gateway" as Gateway
+    interface IAuth
+
+    package Swaps {
+      component SwapController
+      component SwapRequestService
+      component SwapRepository
+      component SwapExpiryJob
+      SwapController ..> SwapRequestService
+      SwapRequestService ..> SwapRepository
+      SwapExpiryJob .down.> SwapRequestService
+    }
+    package Scheduling {
+      interface IScheduleUpdates
+      interface IScheduling
+      component ScheduleController
+      component ShiftAssignmentService
+      component ScheduleRepository
+      component ScheduleUpdates
+      ScheduleController ..> ShiftAssignmentService
+      ShiftAssignmentService ..> ScheduleRepository
+      ShiftAssignmentService -[hidden]down- ScheduleUpdates
+    }
+    package Staff {
+      interface IStaff
+      component AuthService
+      component StaffService
+      component StaffRepository
+      AuthService .down.> StaffRepository
+      StaffService ..> StaffRepository
+      AuthService -[hidden]right- StaffService
+    }
+
+    IAuth -[hidden]right- ScheduleController
+    ScheduleController -[hidden]right- SwapController
+    HTTP -down- Gateway
+    ScheduleUpdates -down- Events
+    AuthService -down- Login
+    SwapRepository -down- Data
+    ScheduleRepository -down- Data
+    StaffRepository -down- Data
+    Gateway ..> SwapController
+    Gateway ..> ScheduleController
+    AuthService -up-() IAuth
+    Gateway --( IAuth
+    ShiftAssignmentService -right-() IScheduling
+    SwapRequestService -left-( IScheduling
+    SwapExpiryJob --( IScheduling
+    StaffService -right-() IStaff
+    SwapRequestService -[#A24F24]-( IStaff
+    ShiftAssignmentService -left-( IStaff
+    ScheduleController -[#187366]-( IStaff
+    ScheduleUpdates -() IScheduleUpdates
+    SwapRequestService --( IScheduleUpdates
+  }
+
+  interface SQL
+  database "ShiftManager DB" as DB
+  UI --( REST
+  HTTP -() REST
+  UI --( WS
+  Events -down-() WS
+  Data --( SQL
+  DB -() SQL
+}
+
+interface OIDC
+component "Identity Provider" as IdP <<external>>
+Login --( OIDC
+IdP -() OIDC
+@enduml
