@@ -16,7 +16,7 @@ Staff: AuthService (клієнт OIDC, надає IAuth, зіставляє ко
 - IStaff надає StaffService (ролі, прикріплення, checkStoreApprovalAuthority); використовують SwapRequestService, ShiftAssignmentService і ScheduleController;
 - IAuth надає AuthService; використовує API Gateway;
 - IScheduleUpdates надає ScheduleUpdates (сигнал «графік магазину змінено»); використовує SwapRequestService після збереження обміну.
-Порти на межі backend: HTTP in (REST для UI), WebSocket out (сигнал «графік змінено», NFR-03), OIDC out (до Identity Provider), SQL out (до бази). Усередині модуля прості пунктирні залежності.
+Порти на межі backend: HTTP in (REST для UI), WebSocket out (сигнал «графік змінено», NFR-03), OIDC out (до Identity Provider), SQL out окремо для кожного модуля (sql swaps, sql scheduling, sql staff), кожен лише до своєї схеми. Усередині модуля прості пунктирні залежності.
 - REST API і WS /schedule-events надає backend (lollipop на портах HTTP in і WebSocket out), Web UI їх використовує (socket); після сигналу Web UI заново запитує графік через HTTP. OIDC надає Identity Provider, SQL надає ShiftManager DB.
 
 ## Зовнішні інтеграції
@@ -48,6 +48,7 @@ Identity Provider (<<external>>, поза межею) для входу за FR-
 | SwapRequestService → IScheduling, IStaff, IScheduleUpdates | validateSwap, reassignShifts, checkStoreApprovalAuthority у lab3; FR-02, FR-13; NFR-03 |
 | ShiftAssignmentService, ScheduleController → IStaff | FR-06 (прикріплення для обміну), доступ до графіка (lab2, відповідь 11) |
 | SwapExpiryJob → IScheduling, SwapRequestService | FR-09, подія часу в lab4 |
+| AuthService → StaffRepository | пошук працівника за email (BR-18), відповідь 8 |
 
 
 ## Критерії прийняття
@@ -59,6 +60,8 @@ Identity Provider (<<external>>, поза межею) для входу за FR-
 - зв'язки ведуть до конкретних компонентів або портів, а не до рамок пакетів
 - кожен компонент і залежність є в таблиці трасування
 - рендер без попереджень, лейаут охайний, мінімум перетинів.
+- без довільних кольорів стрілок
+- компоненти стоять на рівні своєї ролі (ScheduleUpdates — на рівні сервісів, SwapExpiryJob — на рівні контролерів, бо це точка входу за розкладом)
 
 ## Поза обсягом
 
