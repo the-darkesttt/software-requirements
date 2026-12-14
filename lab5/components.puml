@@ -1,0 +1,109 @@
+@startuml
+skinparam componentStyle uml2
+skinparam defaultFontName Arial
+skinparam shadowing false
+skinparam nodesep 90
+skinparam ranksep 102
+skinparam interfaceFontSize 12
+skinparam packageStyle rectangle
+skinparam component {
+  BackgroundColor White
+  BorderColor #355675
+}
+skinparam package {
+  BackgroundColor #EFF5FA
+  BorderColor #8AA8BE
+}
+skinparam interfaceBackgroundColor #D6EEE8
+skinparam interfaceBorderColor #187366
+
+rectangle "ShiftManager" #FFFFFF {
+  component "Web UI" as UI
+  interface "REST API" as REST
+  interface "WS /schedule-events" as WS
+
+  component Backend #F9FBFC {
+    portin "HTTP in" as HTTP
+    portout "                           WebSocket out" as Events
+    portout "                    OIDC out" as Login
+    portout "SQL out / sql staff                                  " as StaffOut
+    portout "SQL out / sql scheduling                                          " as ScheduleOut
+    portout "                                      SQL out / sql swaps" as SwapOut
+    component "API Gateway" as Gateway
+    interface "IAuth       " as IAuth
+
+    package Swaps {
+      component SwapController
+      component SwapRequestService
+      component SwapRepository
+      component SwapExpiryJob
+      SwapController ..> SwapRequestService
+      SwapRequestService ..> SwapRepository
+      SwapExpiryJob -[hidden]right- SwapController
+      SwapExpiryJob .down.> SwapRequestService
+    }
+    package Scheduling {
+      interface IScheduleUpdates
+      interface IScheduling
+      component ScheduleController
+      component ShiftAssignmentService
+      component ScheduleRepository
+      component ScheduleUpdates
+      ScheduleController ..> ShiftAssignmentService
+      ShiftAssignmentService ..> ScheduleRepository
+      ShiftAssignmentService -[hidden]left- ScheduleUpdates
+    }
+    package Staff {
+      interface "         IStaff" as IStaff
+      component AuthService
+      component StaffService
+      component StaffRepository
+      AuthService .down.> StaffRepository
+      StaffService ..> StaffRepository
+      AuthService -[hidden]right- StaffService
+    }
+
+    IAuth -[hidden]right- IStaff
+    ScheduleController -[hidden]right- SwapController
+    HTTP -down- Gateway
+    ScheduleUpdates -down- Events
+    AuthService -down- Login
+    SwapRepository -down- SwapOut
+    ScheduleRepository -down- ScheduleOut
+    StaffRepository -down- StaffOut
+    Gateway ..> SwapController
+    Gateway ..> ScheduleController
+    AuthService -up-() IAuth
+    Gateway --( IAuth
+    ShiftAssignmentService -right-() IScheduling
+    SwapRequestService -left-( IScheduling
+    SwapExpiryJob --( IScheduling
+    StaffService -up-() IStaff
+    SwapRequestService -up-( IStaff
+    ShiftAssignmentService -up-( IStaff
+    ScheduleController -left-( IStaff
+    ScheduleUpdates -down-() IScheduleUpdates
+    SwapRequestService --( IScheduleUpdates
+  }
+
+  interface "SQL / schema Staff                       " as StaffSQL
+  interface "                                             SQL / schema Scheduling" as ScheduleSQL
+  interface "                                    SQL / schema Swaps" as SwapSQL
+  database "ShiftManager DB" as DB
+  UI --( REST
+  HTTP -() REST
+  UI --( WS
+  Events -down-() WS
+  StaffOut --( StaffSQL
+  DB -up-() StaffSQL
+  ScheduleOut --( ScheduleSQL
+  DB -up-() ScheduleSQL
+  SwapOut --( SwapSQL
+  DB -up-() SwapSQL
+}
+
+interface OIDC
+component "Identity Provider" as IdP <<external>>
+Login --( OIDC
+IdP -() OIDC
+@enduml
